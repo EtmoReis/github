@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Jogo 21</title>
+  <style>
+    :root {
+      /* Paleta pensada para retenção (cassino feel) */
+      --bg-main: #0b1e13;
+      --bg-table: #14532d;
+      --primary: #22c55e;
+      --accent: #facc15;
+      --danger: #ef4444;
+      --text-light: #f1f5f9;
+      --card-bg: #ffffff;
+      --shadow: rgba(0,0,0,0.6);
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: radial-gradient(circle, var(--bg-table), var(--bg-main));
+      color: var(--text-light);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+
+    h1 {
+      color: var(--accent);
+      margin-bottom: 10px;
+      text-shadow: 0 0 10px var(--accent);
+    }
+
+    .table {
+      background: var(--bg-table);
+      border-radius: 20px;
+      padding: 30px;
+      width: 400px;
+      box-shadow: 0 10px 30px var(--shadow);
+      text-align: center;
+    }
+
+    .cards {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 20px 0;
+    }
+
+    .card {
+      width: 60px;
+      height: 90px;
+      background: var(--card-bg);
+      color: #000;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      box-shadow: 0 5px 10px var(--shadow);
+      object-fit: cover;
+    }
+
+    .score {
+      font-size: 18px;
+      margin-top: 10px;
+    }
+
+    .controls {
+      margin-top: 20px;
+    }
+
+    button {
+      padding: 10px 15px;
+      margin: 5px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .btn-hit {
+      background: var(--primary);
+      color: #022c22;
+    }
+
+    .btn-stand {
+      background: var(--danger);
+      color: white;
+    }
+
+    button:hover {
+      transform: scale(1.05);
+      filter: brightness(1.1);
+    }
+
+    .status {
+      margin-top: 15px;
+      font-size: 16px;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>♠ Jogo 21 ♣</h1>
+
+  <div class="table">
+
+    <div>
+      <strong>Dealer</strong>
+      <div class="cards" id="dealer-cards">
+        <img class="card" src="https://deckofcardsapi.com/static/img/back.png" alt="card">
+        <img class="card" src="https://deckofcardsapi.com/static/img/back.png" alt="card">
+      </div>
+    </div>
+
+    <hr>
+
+    <div>
+      <strong>Jogador</strong>
+      <div class="cards" id="player-cards">
+        <img class="card" src="https://deckofcardsapi.com/static/img/back.png" alt="card">
+        <img class="card" src="https://deckofcardsapi.com/static/img/back.png" alt="card">
+      </div>
+      <div class="score">Pontuação: <span id="score">0</span></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-hit" id="hit-btn">Pedir Carta</button>
+      <button class="btn-stand" id="stand-btn">Parar</button>
+      <button class="btn-new" id="new-btn">Novo Jogo</button>
+    </div>
+
+    <div class="status" id="status">
+      Clique em "Novo Jogo" para começar!
+    </div>
+
+  </div>
+
+  <script>
+    let gameState = {};
+
+    async function apiCall(endpoint, method = 'GET', body = null) {
+      const options = { method };
+      if (body) {
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(endpoint, options);
+      return response.json();
+    }
+
+    function updateUI(data) {
+      // Atualizar cartas do dealer
+      const dealerCards = document.getElementById('dealer-cards');
+      dealerCards.innerHTML = '';
+      data.dealer_cards.forEach(card => {
+        const cardImg = document.createElement('img');
+        cardImg.className = 'card';
+        cardImg.src = card;
+        cardImg.alt = 'card';
+        dealerCards.appendChild(cardImg);
+      });
+
+      // Atualizar cartas do jogador
+      const playerCards = document.getElementById('player-cards');
+      playerCards.innerHTML = '';
+      data.player_cards.forEach(card => {
+        const cardImg = document.createElement('img');
+        cardImg.className = 'card';
+        cardImg.src = card;
+        cardImg.alt = 'card';
+        playerCards.appendChild(cardImg);
+      });
+
+      // Atualizar pontuação
+      document.getElementById('score').textContent = data.player_score;
+
+      // Atualizar status
+      document.getElementById('status').textContent = data.message;
+
+      // Desabilitar botões se jogo acabou
+      const hitBtn = document.getElementById('hit-btn');
+      const standBtn = document.getElementById('stand-btn');
+      if (data.game_over) {
+        hitBtn.disabled = true;
+        standBtn.disabled = true;
+      } else {
+        hitBtn.disabled = false;
+        standBtn.disabled = false;
+      }
+    }
+
+    async function newGame() {
+      const data = await apiCall('/api/new_game');
+      gameState = data;
+      updateUI(data);
+    }
+
+    async function hit() {
+      const data = await apiCall('/api/hit', 'POST', { game_id: gameState.game_id });
+      gameState = data;
+      updateUI(data);
+    }
+
+    async function stand() {
+      const data = await apiCall('/api/stand', 'POST', { game_id: gameState.game_id });
+      gameState = data;
+      updateUI(data);
+    }
+
+    document.getElementById('new-btn').addEventListener('click', newGame);
+    document.getElementById('hit-btn').addEventListener('click', hit);
+    document.getElementById('stand-btn').addEventListener('click', stand);
+
+    // Iniciar jogo automaticamente
+    newGame();
+  </script>
+
+</body>
+</html>

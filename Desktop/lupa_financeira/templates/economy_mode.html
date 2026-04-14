@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+
+{% block title %}Modo Economia - Lupa Financeira{% endblock %}
+{% block page_title %}Modo Economia 💡{% endblock %}
+
+{% block extra_head %}
+<style>
+.tip-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+  transition: all 0.3s ease;
+  border-left: 4px solid var(--accent);
+}
+.tip-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+.tip-priority-critical { border-left-color: var(--danger); }
+.tip-priority-high { border-left-color: var(--warn); }
+.tip-priority-medium { border-left-color: var(--accent); }
+.tip-priority-low { border-left-color: var(--accent2); }
+
+.tip-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.tip-type {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--bg3);
+}
+.tip-priority {
+  font-size: 0.7rem;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.priority-critical { background: rgba(244,64,64,.15); color: var(--danger); }
+.priority-high { background: rgba(244,160,64,.15); color: var(--warn); }
+.priority-medium { background: rgba(232,244,64,.15); color: var(--accent); }
+.priority-low { background: rgba(64,244,184,.15); color: var(--accent2); }
+
+.tip-message {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.tip-savings {
+  font-size: 0.9rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+.tip-category {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+.summary-card {
+  background: linear-gradient(135deg, var(--bg2) 0%, var(--bg3) 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 20px;
+  margin-top: 16px;
+}
+.summary-item {
+  text-align: center;
+  padding: 16px;
+  background: var(--card-bg);
+  border-radius: 10px;
+}
+.summary-value {
+  font-family: var(--font-head);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.summary-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 6px;
+}
+
+.pattern-section {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.pattern-title {
+  font-family: var(--font-head);
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pattern-list {
+  list-style: none;
+  padding: 0;
+}
+.pattern-item {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pattern-item:last-child { border-bottom: none; }
+.pattern-name {
+  font-weight: 500;
+}
+.pattern-value {
+  font-family: var(--font-head);
+  font-weight: 600;
+}
+.trend-up { color: var(--danger); }
+.trend-down { color: var(--accent2); }
+.trend-stable { color: var(--accent); }
+
+.empty-tips {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--muted);
+}
+.empty-tips i {
+  font-size: 4rem;
+  margin-bottom: 20px;
+  opacity: 0.3;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Resumo Financeiro -->
+<div class="summary-card">
+  <h3 style="font-family: var(--font-head); font-size: 1.1rem; margin-bottom: 8px;">
+    <i class="fa fa-chart-pie"></i> Resumo da Análise
+  </h3>
+  <div class="summary-grid">
+    <div class="summary-item">
+      <div class="summary-value">R$ {{ "%.2f"|format(summary.total_income) }}</div>
+      <div class="summary-label">Total Receitas</div>
+    </div>
+    <div class="summary-item">
+      <div class="summary-value">R$ {{ "%.2f"|format(summary.total_expense) }}</div>
+      <div class="summary-label">Total Despesas</div>
+    </div>
+    <div class="summary-item">
+      <div class="summary-value {% if summary.balance >= 0 %}amount-income{% else %}amount-expense{% endif %}">
+        R$ {{ "%.2f"|format(summary.balance) }}
+      </div>
+      <div class="summary-label">Saldo</div>
+    </div>
+    <div class="summary-item">
+      <div class="summary-value">{{ "%.1f"|format(summary.savings_rate) }}%</div>
+      <div class="summary-label">Taxa Poupança</div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <!-- Dicas Inteligentes -->
+  <div>
+    <h3 style="font-family: var(--font-head); font-size: 1.2rem; margin-bottom: 20px;">
+      <i class="fa fa-lightbulb" style="color: var(--accent);"></i> Recomendações Inteligentes
+    </h3>
+
+    {% if tips %}
+      {% for tip in tips %}
+      <div class="tip-card tip-priority-{{ tip.priority }}">
+        <div class="tip-header">
+          <span class="tip-type">
+            {% if tip.type == 'critical' %}<i class="fa fa-triangle-exclamation"></i>{% endif %}
+            {% if tip.type == 'warning' %}<i class="fa fa-exclamation-circle"></i>{% endif %}
+            {% if tip.type == 'alert' %}<i class="fa fa-bell"></i>{% endif %}
+            {% if tip.type == 'suggestion' %}<i class="fa fa-comment"></i>{% endif %}
+            {% if tip.type == 'insight' %}<i class="fa fa-eye"></i>{% endif %}
+            {% if tip.type == 'goal' %}<i class="fa fa-bullseye"></i>{% endif %}
+            {{ tip.type|title }}
+          </span>
+          <span class="tip-priority priority-{{ tip.priority }}">{{ tip.priority|upper }}</span>
+        </div>
+        <div class="tip-message">{{ tip.message }}</div>
+        {% if tip.potential_savings > 0 %}
+        <div class="tip-savings">
+          <i class="fa fa-piggy-bank"></i> Potencial de economia: R$ {{ "%.2f"|format(tip.potential_savings) }}/mês
+        </div>
+        {% endif %}
+        {% if tip.category %}
+        <div class="tip-category">
+          <i class="fa fa-folder"></i> Categoria: {{ tip.category }}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-tips">
+        <i class="fa fa-lightbulb"></i>
+        <h4>Sem Recomendações</h4>
+        <p>Adicione mais transações para receber dicas personalizadas de economia.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Análise de Padrões -->
+  <div>
+    <h3 style="font-family: var(--font-head); font-size: 1.2rem; margin-bottom: 20px;">
+      <i class="fa fa-wave-square" style="color: var(--accent2);"></i> Padrões de Gasto
+    </h3>
+
+    {% if patterns.category_trends %}
+    <div class="pattern-section">
+      <div class="pattern-title"><i class="fa fa-chart-line"></i> Tendências por Categoria</div>
+      <ul class="pattern-list">
+        {% for cat, data in patterns.category_trends.items() %}
+        <li class="pattern-item">
+          <span class="pattern-name">{{ cat }}</span>
+          <div style="text-align: right;">
+            <div class="pattern-value {% if data.trend == 'increasing' %}trend-up{% elif data.trend == 'decreasing' %}trend-down{% else %}trend-stable{% endif %}">
+              {% if data.trend == 'increasing' %}<i class="fa fa-arrow-trend-up"></i>{% endif %}
+              {% if data.trend == 'decreasing' %}<i class="fa fa-arrow-trend-down"></i>{% endif %}
+              {% if data.trend == 'stable' %}<i class="fa fa-minus"></i>{% endif %}
+              R$ {{ "%.2f"|format(data.average) }}/mês
+            </div>
+            <div style="font-size: 0.75rem; color: var(--muted); margin-top: 4px;">
+              {{ data.months_tracked }} meses de dados
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if patterns.recurring_expenses %}
+    <div class="pattern-section">
+      <div class="pattern-title"><i class="fa fa-rotate"></i> Gastos Recorrentes Detectados</div>
+      <ul class="pattern-list">
+        {% for rec in patterns.recurring_expenses %}
+        <li class="pattern-item">
+          <span class="pattern-name">
+            <i class="fa fa-repeat" style="color: var(--accent); margin-right: 8px;"></i>
+            {{ rec.category }}
+          </span>
+          <div style="text-align: right;">
+            <div class="pattern-value">R$ {{ "%.2f"|format(rec.estimated_amount) }}</div>
+            <div style="font-size: 0.75rem; color: var(--muted); margin-top: 4px;">
+              {{ rec.frequency }} | {{ rec.occurrences }}x registrado
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if patterns.unusual_spending %}
+    <div class="pattern-section">
+      <div class="pattern-title"><i class="fa fa-triangle-exclamation" style="color: var(--warn);"></i> Gastos Incomuns Recentes</div>
+      <ul class="pattern-list">
+        {% for unusual in patterns.unusual_spending %}
+        <li class="pattern-item">
+          <div>
+            <div class="pattern-name">{{ unusual.category }}</div>
+            <div style="font-size: 0.75rem; color: var(--muted);">{{ unusual.description or 'Sem descrição' }}</div>
+          </div>
+          <div style="text-align: right;">
+            <div class="pattern-value" style="color: var(--warn);">R$ {{ "%.2f"|format(unusual.amount) }}</div>
+            <div style="font-size: 0.75rem; color: var(--muted); margin-top: 4px;">
+              Média: R$ {{ "%.2f"|format(unusual.average) }}
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div style="text-align: center; margin-top: 40px; padding: 20px; color: var(--muted); font-size: 0.85rem;">
+  <i class="fa fa-robot"></i> Análise gerada automaticamente com base nos seus dados reais
+</div>
+{% endblock %}

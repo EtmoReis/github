@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+
+{% block title %}Desafios de Poupança - Lupa Financeira{% endblock %}
+{% block page_title %}Desafios de Poupança 🏆{% endblock %}
+
+{% block extra_head %}
+<style>
+.challenge-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+  transition: all 0.3s ease;
+}
+.challenge-card:hover {
+  border-color: var(--accent);
+  transform: translateX(5px);
+}
+.challenge-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.challenge-title {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.challenge-difficulty {
+  font-size: 0.7rem;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.difficulty-easy { background: rgba(64,244,184,.15); color: #40f4b8; }
+.difficulty-medium { background: rgba(244,160,64,.15); color: var(--warn); }
+.difficulty-hard { background: rgba(244,64,64,.15); color: var(--danger); }
+.difficulty-custom { background: rgba(232,244,64,.15); color: var(--accent); }
+.challenge-description {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+.challenge-meta {
+  display: flex;
+  gap: 20px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.challenge-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.challenge-points {
+  font-weight: 700;
+  color: var(--accent);
+}
+.challenge-progress {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.progress-bar {
+  height: 8px;
+  background: var(--bg3);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  border-radius: 4px;
+  transition: width 0.5s ease;
+}
+.status-active { color: var(--accent2); }
+.status-completed { color: var(--accent); }
+.status-failed { color: var(--danger); }
+.section-title {
+  font-family: var(--font-head);
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 32px 0 20px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.section-title:first-child { margin-top: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <!-- Desafios Disponíveis -->
+  <div>
+    <h2 class="section-title"><i class="fa fa-trophy"></i> Desafios Disponíveis</h2>
+
+    {% if available_challenges %}
+      {% for challenge in available_challenges %}
+      <div class="challenge-card">
+        <div class="challenge-header">
+          <div class="challenge-title">{{ challenge.title }}</div>
+          <span class="challenge-difficulty difficulty-{{ challenge.difficulty }}">
+            {{ 'Fácil' if challenge.difficulty == 'easy' else 'Médio' if challenge.difficulty == 'medium' else 'Difícil' if challenge.difficulty == 'hard' else 'Personalizado' }}
+          </span>
+        </div>
+        <div class="challenge-description">{{ challenge.description }}</div>
+        <div class="challenge-meta">
+          <span><i class="fa fa-calendar"></i> {{ challenge.target_days }} dias</span>
+          <span><i class="fa fa-star"></i> <span class="challenge-points">{{ challenge.points }} pts</span></span>
+          {% if challenge.target_amount %}
+          <span><i class="fa fa-bullseye"></i> Meta: R$ {{ "%.0f"|format(challenge.target_amount) }}</span>
+          {% endif %}
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="joinChallenge({{ challenge.id }})">
+          <i class="fa fa-plus"></i> Participar
+        </button>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <i class="fa fa-trophy"></i>
+        <p>Nenhum desafio disponível no momento.</p>
+      </div>
+    {% endif %}
+
+    <!-- Criar Desafio Personalizado -->
+    <div class="challenge-card" style="margin-top: 24px; border-style: dashed; opacity: 0.8;">
+      <div class="challenge-title"><i class="fa fa-plus-circle"></i> Criar Desafio Personalizado</div>
+      <div class="challenge-description" style="margin-top: 12px;">
+        Defina seu próprio desafio com meta e prazo personalizados.
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="showCreateModal()">
+        <i class="fa fa-wand-magic-sparkles"></i> Criar Personalizado
+      </button>
+    </div>
+  </div>
+
+  <!-- Meus Desafios -->
+  <div>
+    <h2 class="section-title"><i class="fa fa-user-check"></i> Meus Desafios</h2>
+
+    {% if my_challenges %}
+      {% for uc in my_challenges %}
+      <div class="challenge-card">
+        <div class="challenge-header">
+          <div class="challenge-title">{{ uc.title }}</div>
+          <span class="status-{{ uc.status }}">
+            <i class="fa fa-circle" style="font-size: 0.5rem;"></i>
+            {{ 'Ativo' if uc.status == 'active' else 'Completo' if uc.status == 'completed' else 'Falhou' if uc.status == 'failed' else 'Cancelado' }}
+          </span>
+        </div>
+
+        <div class="challenge-progress">
+          <div class="challenge-meta">
+            <span><i class="fa fa-fire"></i> Streak: {{ uc.current_streak }} dias</span>
+            <span><i class="fa fa-trophy"></i> Melhor: {{ uc.best_streak }} dias</span>
+            {% if uc.total_saved > 0 %}
+            <span><i class="fa fa-piggy-bank"></i> R$ {{ "%.2f"|format(uc.total_saved) }}</span>
+            {% endif %}
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 8px;">
+            <span>{{ uc.days_remaining }} dias restantes</span>
+            <span>{{ uc.best_streak }}/{{ uc.current_streak }}</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" style="width: {{ (uc.best_streak / (uc.days_remaining + uc.best_streak)) * 100 if uc.days_remaining + uc.best_streak > 0 else 0 }}%;"></div>
+          </div>
+        </div>
+
+        {% if uc.status == 'active' %}
+        <div style="margin-top: 16px; display: flex; gap: 8px;">
+          <button class="btn btn-primary btn-xs" onclick="logProgress({{ uc.id }}, true)">
+            <i class="fa fa-check"></i> Cumpri Hoje
+          </button>
+          <button class="btn btn-ghost btn-xs" onclick="logProgress({{ uc.id }}, false)">
+            <i class="fa fa-xmark"></i> Não Cumpri
+          </button>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <i class="fa fa-person-running"></i>
+        <p>Você ainda não participa de nenhum desafio.</p>
+        <p style="font-size: 0.85rem; margin-top: 8px;">Escolha um desafio à esquerda e comece a economizar!</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal Criar Desafio -->
+<div class="modal-backdrop" id="createModal">
+  <div class="modal">
+    <h3 class="modal-title">Criar Desafio Personalizado</h3>
+    <div class="form-group">
+      <label class="form-label">Título do Desafio</label>
+      <input type="text" class="form-control" id="customTitle" placeholder="Ex: Sem café por 30 dias">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Duração (dias)</label>
+      <input type="number" class="form-control" id="customDays" value="30" min="7" max="365">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Valor a Poupar (opcional)</label>
+      <input type="number" class="form-control" id="customAmount" placeholder="0.00" step="0.01">
+    </div>
+    <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
+      <button class="btn btn-ghost" onclick="hideCreateModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="createCustomChallenge()">Criar Desafio</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function joinChallenge(challengeId) {
+  fetch('/api/challenges/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ challenge_id: challengeId })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      alert(data.message);
+      location.reload();
+    } else {
+      alert('Erro: ' + data.error);
+    }
+  });
+}
+
+function logProgress(userChallengeId, success) {
+  fetch('/api/challenges/progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      user_challenge_id: userChallengeId,
+      success: success,
+      amount_saved: success ? 10 : 0
+    })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      location.reload();
+    } else {
+      alert('Erro: ' + data.error);
+    }
+  });
+}
+
+function showCreateModal() {
+  document.getElementById('createModal').classList.add('open');
+}
+
+function hideCreateModal() {
+  document.getElementById('createModal').classList.remove('open');
+}
+
+function createCustomChallenge() {
+  const title = document.getElementById('customTitle').value;
+  const days = document.getElementById('customDays').value;
+  const amount = document.getElementById('customAmount').value;
+
+  if (!title) {
+    alert('Informe um título para o desafio');
+    return;
+  }
+
+  fetch('/api/challenges/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      custom_title: title,
+      target_days: parseInt(days)
+    })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      hideCreateModal();
+      location.reload();
+    } else {
+      alert('Erro: ' + data.error);
+    }
+  });
+}
+
+// Fechar modal ao clicar fora
+document.getElementById('createModal')?.addEventListener('click', function(e) {
+  if (e.target === this) hideCreateModal();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,435 @@
+{% extends "base.html" %}
+{% block title %}Transações — Lupa Financeira{% endblock %}
+{% block page_title %}Transações{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn btn-primary btn-sm" onclick="openModal()" type="button">
+  <i class="fa fa-plus"></i> Nova Transação
+</button>
+{% endblock %}
+
+{% block content %}
+<style>
+  .filter-bar {
+    display: flex; align-items: center; gap: 10px;
+    flex-wrap: wrap; margin-bottom: 22px;
+    animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .filter-bar select { width: auto; font-size: .83rem; }
+
+  .type-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    display: inline-block; margin-right: 4px;
+    transition: transform 0.2s ease;
+  }
+  .badge:hover .type-dot { transform: scale(1.3); }
+  .type-dot.income  { background: var(--accent2); }
+  .type-dot.expense { background: var(--danger); }
+
+  .tx-desc {
+    font-weight: 500;
+    transition: color 0.2s ease;
+  }
+  tr:hover .tx-desc { color: var(--accent); }
+
+  .tx-date {
+    font-size: .78rem;
+    color: var(--muted);
+    transition: color 0.2s ease;
+  }
+  tr:hover .tx-date { color: var(--text); }
+
+  /* Animação nas linhas da tabela */
+  tbody tr {
+    opacity: 0;
+    animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  tbody tr:nth-child(1) { animation-delay: 50ms; }
+  tbody tr:nth-child(2) { animation-delay: 100ms; }
+  tbody tr:nth-child(3) { animation-delay: 150ms; }
+  tbody tr:nth-child(4) { animation-delay: 200ms; }
+  tbody tr:nth-child(5) { animation-delay: 250ms; }
+  tbody tr:nth-child(6) { animation-delay: 300ms; }
+  tbody tr:nth-child(7) { animation-delay: 350ms; }
+  tbody tr:nth-child(8) { animation-delay: 400ms; }
+  tbody tr:nth-child(9) { animation-delay: 450ms; }
+  tbody tr:nth-child(10) { animation-delay: 500ms; }
+
+  /* Efeito hover nas linhas */
+  tbody tr {
+    transition: all 0.2s ease;
+  }
+  tbody tr:hover {
+    background: rgba(232, 244, 64, 0.03);
+    transform: translateX(5px);
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Botão de delete com animação */
+  .btn-danger {
+    transition: all 0.25s ease;
+  }
+  .btn-danger:hover {
+    transform: scale(1.05);
+    box-shadow: 0 4px 15px rgba(244, 64, 64, 0.3);
+  }
+  .btn-danger:active {
+    transform: scale(0.95);
+  }
+
+  /* Empty state melhorado */
+  .empty-state {
+    padding: 60px 20px;
+    text-align: center;
+  }
+  .empty-state i {
+    font-size: 3rem;
+    margin-bottom: 16px;
+    opacity: 0.4;
+    display: block;
+    animation: float 3s ease-in-out infinite;
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+
+  /* Modal garantias de interação */
+  #addModal.open {
+    display: flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+  #addModal .modal {
+    pointer-events: auto !important;
+  }
+  #addModal .modal input,
+  #addModal .modal select,
+  #addModal .modal button {
+    pointer-events: auto !important;
+  }
+  #transactionForm {
+    position: relative;
+    z-index: 1;
+  }
+</style>
+
+<!-- Filters -->
+<form method="GET" class="filter-bar">
+  <select name="filter_type" class="form-control" onchange="this.form.submit()">
+    <option value="all" {% if filter_type=='all' %}selected{% endif %}>Todos os tipos</option>
+    <option value="income" {% if filter_type=='income' %}selected{% endif %}>Entradas</option>
+    <option value="expense" {% if filter_type=='expense' %}selected{% endif %}>Saídas</option>
+  </select>
+  <select name="filter_cat" class="form-control" onchange="this.form.submit()">
+    <option value="all" {% if filter_cat=='all' %}selected{% endif %}>Todas as categorias</option>
+    <optgroup label="Entradas">
+      {% for c in income_categories %}
+      <option value="{{ c }}" {% if filter_cat==c %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </optgroup>
+    <optgroup label="Saídas">
+      {% for c in expense_categories %}
+      <option value="{{ c }}" {% if filter_cat==c %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </optgroup>
+  </select>
+  {% if filter_type != 'all' or filter_cat != 'all' %}
+  <a href="{{ url_for('transaction_list') }}" class="btn btn-ghost btn-sm">
+    <i class="fa fa-xmark"></i> Limpar
+  </a>
+  {% endif %}
+  <span style="margin-left:auto;font-size:.82rem;color:var(--muted);">
+    {{ transactions|length }} resultado(s)
+  </span>
+</form>
+
+<!-- Table -->
+<div class="card" style="padding:0;overflow:hidden;">
+  {% if transactions %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Descrição</th>
+          <th>Tipo</th>
+          <th>Categoria</th>
+          <th>Data</th>
+          <th style="text-align:right">Valor</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in transactions %}
+        <tr>
+          <td>
+            <div class="tx-desc">{{ t.description }}</div>
+          </td>
+          <td>
+            <span class="badge badge-{{ t.type }}">
+              <span class="type-dot {{ t.type }}"></span>
+              {% if t.type == 'income' %}Entrada{% else %}Saída{% endif %}
+            </span>
+          </td>
+          <td style="color:var(--muted);font-size:.86rem;">{{ t.category }}</td>
+          <td class="tx-date">{{ t.date }}</td>
+          <td style="text-align:right" class="amount-{{ t.type }}">
+            {% if t.type == 'income' %}+{% else %}-{% endif %}
+            R$ {{ "%.2f"|format(t.amount) }}
+          </td>
+          <td style="text-align:right;">
+            <form method="POST" action="{{ url_for('delete_transaction', tx_id=t.id) }}"
+                  onsubmit="return confirm('Remover esta transação?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-xs" title="Remover">
+                <i class="fa fa-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="fa fa-receipt"></i>
+    <p>Nenhuma transação encontrada.</p>
+    <button class="btn btn-primary btn-sm" style="margin-top:14px" onclick="openModal()" type="button">
+      <i class="fa fa-plus"></i> Adicionar primeira
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Add Transaction Modal -->
+<div class="modal-backdrop" id="addModal">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-title">+ Nova Transação</div>
+    <form method="POST" action="{{ url_for('transaction_list') }}" id="transactionForm">
+      {{ form.csrf_token }}
+      <div class="form-group">
+        <label class="form-label">Tipo</label>
+        <select name="type_" id="typeSelect" class="form-control" onchange="updateCategories()">
+          <option value="income">Entrada</option>
+          <option value="expense">Saída</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Categoria</label>
+        <select name="category" id="categorySelect" class="form-control">
+          <optgroup label="Entradas" id="incomeOptGroup">
+            {% for c in income_categories %}
+            <option value="{{ c }}">{{ c }}</option>
+            {% endfor %}
+          </optgroup>
+          <optgroup label="Saídas" id="expenseOptGroup" style="display:none;">
+            {% for c in expense_categories %}
+            <option value="{{ c }}">{{ c }}</option>
+            {% endfor %}
+          </optgroup>
+        </select>
+        {% for e in form.category.errors %}<div class="form-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="form-group">
+        <label class="form-label">Valor (R$)</label>
+        {{ form.amount(class="form-control", placeholder="0.00", step="0.01", type="number") }}
+        {% for e in form.amount.errors %}<div class="form-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="form-group">
+        <label class="form-label">Descrição</label>
+        {{ form.description(class="form-control", placeholder="Ex: Supermercado") }}
+        {% for e in form.description.errors %}<div class="form-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="form-group">
+        <label class="form-label">Data</label>
+        {{ form.date(class="form-control", type="date") }}
+        {% for e in form.date.errors %}<div class="form-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+        <button type="button" onclick="closeModal()" class="btn btn-ghost">Cancelar</button>
+        <button type="submit" class="btn btn-primary"><i class="fa fa-check"></i> Adicionar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const incomeCategories = {{ income_categories | tojson }};
+const expenseCategories = {{ expense_categories | tojson }};
+
+// Controle do Modal
+function openModal() {
+  const modal = document.getElementById('addModal');
+  modal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  // Limpa mensagens de erro anteriores
+  document.querySelectorAll('.form-error').forEach(el => el.remove());
+}
+
+function closeModal() {
+  const modal = document.getElementById('addModal');
+  modal.classList.remove('open');
+  document.body.style.overflow = '';
+  // Limpa o formulário ao fechar
+  document.getElementById('transactionForm').reset();
+  // Reseta as categorias para income
+  updateCategories();
+  // Reseta a data para hoje
+  const dateInput = document.querySelector('input[type="date"]');
+  if (dateInput) {
+    dateInput.value = new Date().toISOString().split('T')[0];
+  }
+}
+
+// Fecha modal ao clicar no backdrop
+document.getElementById('addModal').addEventListener('click', function(e) {
+  if (e.target === this) {
+    closeModal();
+  }
+});
+
+// Fecha modal ao pressionar ESC
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    closeModal();
+  }
+});
+
+function updateCategories() {
+  const type = document.getElementById('typeSelect').value;
+  const incomeOptGroup = document.getElementById('incomeOptGroup');
+  const expenseOptGroup = document.getElementById('expenseOptGroup');
+  const sel = document.getElementById('categorySelect');
+
+  if (type === 'income') {
+    incomeOptGroup.style.display = '';
+    expenseOptGroup.style.display = 'none';
+    // Seleciona a primeira opção de entradas
+    if (incomeOptGroup.querySelector('option')) {
+      sel.value = incomeOptGroup.querySelector('option').value;
+    }
+  } else {
+    incomeOptGroup.style.display = 'none';
+    expenseOptGroup.style.display = '';
+    // Seleciona a primeira opção de saídas
+    if (expenseOptGroup.querySelector('option')) {
+      sel.value = expenseOptGroup.querySelector('option').value;
+    }
+  }
+
+  sel.style.opacity = '0';
+  setTimeout(() => {
+    sel.style.transition = 'opacity 0.2s ease';
+    sel.style.opacity = '1';
+  }, 50);
+}
+
+// Set today's date as default
+const dateInput = document.querySelector('input[type="date"]');
+if (dateInput && !dateInput.value) {
+  dateInput.value = new Date().toISOString().split('T')[0];
+}
+
+// Open modal on form errors (para quando a página recarrega com erros do servidor)
+{% if form.errors %}
+openModal();
+{% endif %}
+
+// CSRF token helper
+function csrf_token() {
+  return document.querySelector('input[name="csrf_token"]')?.value || '';
+}
+
+// Animação no hover das badges
+const badges = document.querySelectorAll('.badge');
+badges.forEach(badge => {
+  badge.addEventListener('mouseenter', function() {
+    this.style.transform = 'scale(1.05)';
+  });
+  badge.addEventListener('mouseleave', function() {
+    this.style.transform = 'scale(1)';
+  });
+});
+
+// AJAX submit para o formulário de transações
+document.getElementById('transactionForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  e.stopPropagation();
+
+  const form = e.target;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const originalBtnText = submitBtn.innerHTML;
+
+  // Desabilita o botão durante o envio
+  submitBtn.disabled = true;
+  submitBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Enviando...';
+
+  // Remove erros anteriores
+  form.querySelectorAll('.form-error').forEach(el => el.remove());
+
+  const formData = new FormData(form);
+
+  // Debug: verificar se todos os campos estão sendo enviados
+  console.log('Enviando dados do formulário:');
+  for (let [key, value] of formData.entries()) {
+    console.log(key + ':', value);
+  }
+
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST',
+      body: formData,
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest'
+      }
+    });
+
+    console.log('Resposta do servidor:', response.status);
+
+    if (response.ok) {
+      // Sucesso - recarrega a página para mostrar a nova transação
+      window.location.reload();
+    } else if (response.status === 400) {
+      // Erros de validação
+      const data = await response.json();
+      console.log('Erros de validação:', data);
+
+      // Mostra os erros nos campos
+      if (data.errors) {
+        Object.keys(data.errors).forEach(field => {
+          const input = form.querySelector(`[name="${field}"]`);
+          if (input) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'form-error';
+            errorDiv.textContent = data.errors[field].join(', ');
+            input.parentNode.appendChild(errorDiv);
+          }
+        });
+      }
+
+      // Reabilita o botão
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnText;
+    } else {
+      // Outro erro - mostra mensagem
+      const errorText = await response.text();
+      console.error('Erro do servidor:', errorText);
+      alert('Erro ao salvar transação. Recarregando a página...');
+      window.location.reload();
+    }
+  } catch (error) {
+    console.error('Erro ao enviar:', error);
+    alert('Erro de conexão. Recarregando a página...');
+    window.location.reload();
+  }
+});
+</script>
+{% endblock %}

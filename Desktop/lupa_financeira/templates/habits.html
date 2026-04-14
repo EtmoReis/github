@@ -1,0 +1,447 @@
+{% extends "base.html" %}
+
+{% block title %}Hábitos Financeiros - Lupa Financeira{% endblock %}
+{% block page_title %}Hábitos Financeiros 📊{% endblock %}
+
+{% block extra_head %}
+<style>
+.score-container {
+  text-align: center;
+  padding: 40px 20px;
+  background: linear-gradient(135deg, var(--bg2) 0%, var(--bg3) 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 32px;
+}
+.score-circle {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  margin: 0 auto 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: conic-gradient(
+    from 0deg,
+    {% if score.classification == 'good' %}var(--accent2){% elif score.classification == 'average' %}var(--warn){% else %}var(--danger){% endif %} calc({{ score.score }} * 3.6deg),
+    var(--bg3) calc({{ score.score }} * 3.6deg)
+  );
+  position: relative;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+}
+.score-circle::before {
+  content: '';
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  background: var(--bg2);
+  border-radius: 50%;
+}
+.score-value {
+  position: relative;
+  font-family: var(--font-head);
+  font-size: 3rem;
+  font-weight: 800;
+  z-index: 1;
+}
+.score-emoji {
+  position: relative;
+  font-size: 2rem;
+  z-index: 1;
+  margin-top: 4px;
+}
+.score-label {
+  font-family: var(--font-head);
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.score-message {
+  color: var(--muted);
+  font-size: 1rem;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 20px;
+  margin-bottom: 32px;
+}
+.metric-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  transition: all 0.3s ease;
+}
+.metric-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-3px);
+}
+.metric-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.metric-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.metric-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+.metric-icon.good { background: rgba(64,244,184,.15); color: var(--accent2); }
+.metric-icon.warning { background: rgba(244,160,64,.15); color: var(--warn); }
+.metric-icon.danger { background: rgba(244,64,64,.15); color: var(--danger); }
+.metric-value {
+  font-family: var(--font-head);
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.metric-bar {
+  height: 6px;
+  background: var(--bg3);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 12px;
+}
+.metric-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 1s ease;
+}
+.metric-fill.good { background: var(--accent2); }
+.metric-fill.warning { background: var(--warn); }
+.metric-fill.danger { background: var(--danger); }
+
+.comparison-section {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+}
+.comparison-title {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.comparison-bar {
+  margin-bottom: 16px;
+}
+.comparison-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+.comparison-progress {
+  height: 20px;
+  background: var(--bg3);
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+}
+.comparison-fill {
+  height: 100%;
+  border-radius: 10px;
+  transition: width 1s ease;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.comparison-fill.user {
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  color: #0d0f14;
+}
+.comparison-fill.benchmark {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+}
+
+.legend {
+  display: flex;
+  gap: 20px;
+  margin-top: 20px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-color {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.tips-section {
+  background: linear-gradient(135deg, rgba(232,244,64,.05) 0%, rgba(64,244,184,.05) 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-top: 24px;
+}
+.tips-title {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tips-list {
+  list-style: none;
+  padding: 0;
+}
+.tips-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.tips-item:last-child { border-bottom: none; }
+.tips-icon {
+  font-size: 1.2rem;
+  opacity: 0.8;
+}
+.tips-text {
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Score Principal -->
+<div class="score-container">
+  <div class="score-circle">
+    <div class="score-value">{{ score.score }}</div>
+    <div class="score-emoji">{{ classification.emoji }}</div>
+  </div>
+  <div class="score-label" style="color: {% if score.classification == 'good' %}var(--accent2){% elif score.classification == 'average' %}var(--warn){% else %}var(--danger){% endif %};">
+    {{ classification.label }}
+  </div>
+  <div class="score-message">{{ score.message }}</div>
+</div>
+
+<!-- Métricas Detalhadas -->
+<div class="metrics-grid">
+  <div class="metric-card">
+    <div class="metric-header">
+      <span class="metric-title">Rácio Despesa/Receita</span>
+      <div class="metric-icon {% if score.breakdown.expense_ratio <= 70 %}good{% elif score.breakdown.expense_ratio <= 85 %}warning{% else %}danger{% endif %}">
+        <i class="fa fa-scale-balanced"></i>
+      </div>
+    </div>
+    <div class="metric-value" style="color: {% if score.breakdown.expense_ratio <= 70 %}var(--accent2){% elif score.breakdown.expense_ratio <= 85 %}var(--warn){% else %}var(--danger){% endif %};">
+      {{ "%.1f"|format(score.breakdown.expense_ratio) }}%
+    </div>
+    <div style="font-size: 0.8rem; color: var(--muted);">
+      {% if score.breakdown.expense_ratio <= 70 %}
+        Excelente! Você gasta menos de 70% da sua renda
+      {% elif score.breakdown.expense_ratio <= 85 %}
+        Cuidado! Despesas acima de 70% da renda
+      {% else %}
+        Atenção! Despesas próximas ou acima da renda
+      {% endif %}
+    </div>
+    <div class="metric-bar">
+      <div class="metric-fill {% if score.breakdown.expense_ratio <= 70 %}good{% elif score.breakdown.expense_ratio <= 85 %}warning{% else %}danger{% endif %}"
+           style="width: {{ min(score.breakdown.expense_ratio, 100) }}%;"></div>
+    </div>
+  </div>
+
+  <div class="metric-card">
+    <div class="metric-header">
+      <span class="metric-title">Consistência Mensal</span>
+      <div class="metric-icon {% if score.breakdown.consistency_score >= 70 %}good{% elif score.breakdown.consistency_score >= 50 %}warning{% else %}danger{% endif %}">
+        <i class="fa fa-chart-line"></i>
+      </div>
+    </div>
+    <div class="metric-value" style="color: {% if score.breakdown.consistency_score >= 70 %}var(--accent2){% elif score.breakdown.consistency_score >= 50 %}var(--warn){% else %}var(--danger){% endif %};">
+      {{ score.breakdown.consistency_score }}/100
+    </div>
+    <div style="font-size: 0.8rem; color: var(--muted);">
+      Regularidade dos seus registros financeiros
+    </div>
+    <div class="metric-bar">
+      <div class="metric-fill {% if score.breakdown.consistency_score >= 70 %}good{% elif score.breakdown.consistency_score >= 50 %}warning{% else %}danger{% endif %}"
+           style="width: {{ score.breakdown.consistency_score }}%;"></div>
+    </div>
+  </div>
+
+  <div class="metric-card">
+    <div class="metric-header">
+      <span class="metric-title">Regularidade de Dados</span>
+      <div class="metric-icon {% if score.breakdown.regularity_score >= 70 %}good{% else %}warning{% endif %}">
+        <i class="fa fa-calendar-check"></i>
+      </div>
+    </div>
+    <div class="metric-value" style="color: {% if score.breakdown.regularity_score >= 70 %}var(--accent2){% else %}var(--warn){% endif %};">
+      {{ score.breakdown.regularity_score }}/100
+    </div>
+    <div style="font-size: 0.8rem; color: var(--muted);">
+      {{ score.breakdown.months_tracked }} mes(es) com dados registrados
+    </div>
+    <div class="metric-bar">
+      <div class="metric-fill {% if score.breakdown.regularity_score >= 70 %}good{% else %}warning{% endif %}"
+           style="width: {{ score.breakdown.regularity_score }}%;"></div>
+    </div>
+  </div>
+
+  <div class="metric-card">
+    <div class="metric-header">
+      <span class="metric-title">Diversidade de Categorias</span>
+      <div class="metric-icon good">
+        <i class="fa fa-tags"></i>
+      </div>
+    </div>
+    <div class="metric-value">{{ score.breakdown.diversity_score }}/100</div>
+    <div style="font-size: 0.8rem; color: var(--muted);">
+      Variedade de categorias de receitas e despesas
+    </div>
+    <div class="metric-bar">
+      <div class="metric-fill good" style="width: {{ score.breakdown.diversity_score }}%;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <!-- Comparação com Benchmarks -->
+  <div class="comparison-section">
+    <div class="comparison-title">
+      <i class="fa fa-chart-simple"></i> Comparação com Benchmarks
+    </div>
+
+    <div class="comparison-bar">
+      <div class="comparison-label">
+        <span>Você</span>
+        <span>{{ score.score }}/100</span>
+      </div>
+      <div class="comparison-progress">
+        <div class="comparison-fill user" style="width: {{ score.score }}%;">{{ score.score }}</div>
+      </div>
+    </div>
+
+    <div class="comparison-bar">
+      <div class="comparison-label">
+        <span>Ideal (Regra 50/30/20)</span>
+        <span>85/100</span>
+      </div>
+      <div class="comparison-progress">
+        <div class="comparison-fill benchmark" style="width: 85%;">85</div>
+      </div>
+    </div>
+
+    <div class="comparison-bar">
+      <div class="comparison-label">
+        <span>Bom (Economia 10%+)</span>
+        <span>70/100</span>
+      </div>
+      <div class="comparison-progress">
+        <div class="comparison-fill benchmark" style="width: 70%;">70</div>
+      </div>
+    </div>
+
+    <div class="comparison-bar">
+      <div class="comparison-label">
+        <span>Médio (Quebra a zero)</span>
+        <span>55/100</span>
+      </div>
+      <div class="comparison-progress">
+        <div class="comparison-fill benchmark" style="width: 55%;">55</div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item">
+        <div class="legend-color" style="background: linear-gradient(90deg, var(--accent), var(--accent2));"></div>
+        <span>Você</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background: var(--bg3); border: 1px solid var(--border);"></div>
+        <span>Benchmarks</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dicas de Melhoria -->
+  <div class="tips-section">
+    <div class="tips-title">
+      <i class="fa fa-wand-magic-sparkles" style="color: var(--accent);"></i> Como Melhorar
+    </div>
+    <ul class="tips-list">
+      {% if score.classification != 'good' %}
+        <li class="tips-item">
+          <span class="tips-icon">🎯</span>
+          <div class="tips-text">
+            <strong>Meta de poupança:</strong> Tente economizar pelo menos 20% da sua renda mensal
+          </div>
+        </li>
+      {% endif %}
+
+      {% if score.breakdown.expense_ratio > 70 %}
+        <li class="tips-item">
+          <span class="tips-icon">✂️</span>
+          <div class="tips-text">
+            <strong>Corte de gastos:</strong> Reduza despesas não essenciais para ficar abaixo de 70% da renda
+          </div>
+        </li>
+      {% endif %}
+
+      {% if score.breakdown.consistency_score < 70 %}
+        <li class="tips-item">
+          <span class="tips-icon">📅</span>
+          <div class="tips-text">
+            <strong>Registros regulares:</strong> Faça registros diários ou semanais para maior consistência
+          </div>
+        </li>
+      {% endif %}
+
+      <li class="tips-item">
+        <span class="tips-icon">🏆</span>
+        <div class="tips-text">
+          <strong>Desafios:</strong> Participe de desafios de poupança para se motivar
+        </div>
+      </li>
+
+      <li class="tips-item">
+        <span class="tips-icon">📊</span>
+        <div class="tips-text">
+          <strong>Análise mensal:</strong> Revise seus hábitos a cada mês no Modo Economia
+        </div>
+      </li>
+    </ul>
+  </div>
+</div>
+
+<div style="text-align: center; margin-top: 32px; padding: 16px; color: var(--muted); font-size: 0.8rem;">
+  <i class="fa fa-refresh"></i> Score calculado com base em {{ score.breakdown.transaction_count }} transações
+  • Última atualização: {{ score.breakdown.months_tracked }} mês(es) de dados
+</div>
+{% endblock %}

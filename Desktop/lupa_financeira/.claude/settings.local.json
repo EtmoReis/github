@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(winget install:*)",
+      "Bash(python:*)",
+      "Bash(netstat -ano)",
+      "Bash(findstr 5152)",
+      "Bash(git add:*)"
+    ]
+  }
+}

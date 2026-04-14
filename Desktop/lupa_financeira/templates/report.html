@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Relatório Completo — Lupa Financeira{% endblock %}
+{% block page_title %}Relatório Completo{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('dashboard', currency=selected_currency) }}" class="btn btn-ghost btn-sm">
+  <i class="fa fa-arrow-left"></i> Voltar
+</a>
+<button onclick="window.print()" class="btn btn-ghost btn-sm">
+  <i class="fa fa-print"></i> Imprimir
+</button>
+{% endblock %}
+
+{% block content %}
+<style>
+  .report-card {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px;
+    font-family: 'Courier New', monospace; font-size: .87rem;
+    line-height: 1.9; color: var(--text); max-width: 800px;
+  }
+  .report-line { white-space: pre-wrap; }
+  .report-line:contains('=') { color: var(--muted); }
+  @media print {
+    .sidebar, .topbar, .topbar-actions { display: none !important; }
+    .main-content { margin-left: 0 !important; }
+    .report-card { border: none; background: white; color: black; }
+  }
+</style>
+
+<div class="report-card">
+  {% for line in report_lines %}
+  <div class="report-line">{{ line }}</div>
+  {% endfor %}
+</div>
+{% endblock %}

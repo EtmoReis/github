@@ -1,0 +1,466 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Lupa Financeira{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block topbar_actions %}
+<!-- Currency selector -->
+<form method="GET" action="{{ url_for('dashboard') }}" id="currencyForm" style="display:flex;align-items:center;gap:8px;">
+  {% if selected_month %}<input type="hidden" name="month" value="{{ selected_month }}">{% endif %}
+  {% if selected_year %}<input type="hidden" name="year" value="{{ selected_year }}">{% endif %}
+  <select name="currency" class="form-control" style="width:auto;padding:6px 12px;font-size:.83rem;" onchange="document.getElementById('currencyForm').submit()">
+    <option value="BRL" {% if selected_currency == 'BRL' %}selected{% endif %}>🇧🇷 BRL</option>
+    <option value="USD" {% if selected_currency == 'USD' %}selected{% endif %}>🇺🇸 USD</option>
+    <option value="EUR" {% if selected_currency == 'EUR' %}selected{% endif %}>🇪🇺 EUR</option>
+  </select>
+</form>
+{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<style>
+  .section-title {
+    font-family: var(--font-head);
+    font-size: 1rem; font-weight: 700;
+    letter-spacing: -0.01em; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-title i { color: var(--accent); font-size: .9rem; }
+
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 20px;
+    margin-bottom: 28px;
+  }
+  .chart-wrap { position: relative; height: 260px; }
+
+  .tip-list { display: flex; flex-direction: column; gap: 10px; }
+  .tip-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    font-size: .85rem; line-height: 1.5; color: var(--muted);
+    padding: 10px;
+    border-radius: 8px;
+    transition: all 0.25s ease;
+    cursor: default;
+  }
+  .tip-item:hover {
+    background: rgba(232, 244, 64, 0.05);
+    transform: translateX(5px);
+  }
+  .tip-item i { color: var(--accent); margin-top: 2px; flex-shrink: 0; }
+
+  .recent-table th { font-size: .7rem; }
+  .recent-table td { font-size: .86rem; }
+
+  .month-filter {
+    display: flex; align-items: center; gap: 10px;
+    flex-wrap: wrap; margin-bottom: 24px;
+  }
+  .month-filter select { width: auto; }
+
+  .effort-bar-wrap {
+    margin-top: 14px;
+  }
+  .effort-bar-bg {
+    background: var(--bg3); border-radius: 99px; height: 8px; overflow: hidden;
+    position: relative;
+  }
+  .effort-bar-fill {
+    height: 100%; border-radius: 99px;
+    transition: width 1s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+  }
+  .effort-bar-fill::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+    animation: shimmer-bar 2s infinite;
+  }
+  @keyframes shimmer-bar {
+    0% { left: -100%; }
+    100% { left: 100%; }
+  }
+  .market-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  }
+  .market-card {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+    transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: pointer;
+  }
+  .market-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(232, 244, 64, 0.2);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+  }
+  .market-index { font-size: .72rem; color: var(--muted); margin-bottom: 4px; }
+  .market-val {
+    font-family: var(--font-head);
+    font-size: 1.05rem;
+    font-weight: 700;
+    transition: transform 0.2s ease;
+  }
+  .market-card:hover .market-val { transform: scale(1.05); }
+  .market-chg { font-size: .78rem; font-weight: 600; margin-top: 3px; }
+  .chg-up { color: var(--accent2); }
+  .chg-down { color: var(--danger); }
+
+  /* Animação de entrada dos cards */
+  .kpi-card {
+    animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    opacity: 0;
+  }
+  .kpi-card:nth-child(1) { animation-delay: 0ms; }
+  .kpi-card:nth-child(2) { animation-delay: 100ms; }
+  .kpi-card:nth-child(3) { animation-delay: 200ms; }
+  .kpi-card:nth-child(4) { animation-delay: 300ms; }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 900px) {
+    .charts-grid { grid-template-columns: 1fr; }
+    .market-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 500px) {
+    .market-grid { grid-template-columns: 1fr; }
+  }
+</style>
+
+<!-- Month filter -->
+<form method="GET" class="month-filter" id="monthForm">
+  <input type="hidden" name="currency" value="{{ selected_currency }}">
+  <select name="month" class="form-control" style="width:auto;font-size:.83rem;padding:7px 12px;">
+    <option value="">Todos os meses</option>
+    {% for m, name in [('1','Jan'),('2','Fev'),('3','Mar'),('4','Abr'),('5','Mai'),('6','Jun'),
+                       ('7','Jul'),('8','Ago'),('9','Set'),('10','Out'),('11','Nov'),('12','Dez')] %}
+    <option value="{{ m }}" {% if selected_month == m %}selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+  <select name="year" class="form-control" style="width:auto;font-size:.83rem;padding:7px 12px;">
+    <option value="">Todos os anos</option>
+    {% for y in range(2022, 2027) %}
+    <option value="{{ y }}" {% if selected_year == y|string %}selected{% endif %}>{{ y }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-ghost btn-sm"><i class="fa fa-filter"></i> Filtrar</button>
+  {% if selected_month or selected_year %}
+  <a href="{{ url_for('dashboard', currency=selected_currency) }}" class="btn btn-ghost btn-sm">
+    <i class="fa fa-xmark"></i> Limpar
+  </a>
+  {% endif %}
+</form>
+
+<!-- KPI Cards -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Saldo Atual</div>
+    <div class="kpi-value {% if balance >= 0 %}amount-balance{% else %}amount-expense{% endif %}">
+      {{ currency_symbol }} {{ "%.2f"|format(balance) }}
+    </div>
+    <div class="kpi-sub">{{ total_tx }} transações registradas</div>
+    <div class="kpi-icon">⚖️</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Entradas</div>
+    <div class="kpi-value amount-income">{{ currency_symbol }} {{ "%.2f"|format(total_income) }}</div>
+    <div class="kpi-sub">receitas no período</div>
+    <div class="kpi-icon">📈</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Saídas</div>
+    <div class="kpi-value amount-expense">{{ currency_symbol }} {{ "%.2f"|format(total_expense) }}</div>
+    <div class="kpi-sub">despesas no período</div>
+    <div class="kpi-icon">📉</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Taxa de Esforço</div>
+    <div class="kpi-value" style="color:{% if effort_rate > 80 %}var(--danger){% elif effort_rate > 50 %}var(--warn){% else %}var(--accent2){% endif %}">
+      {{ "%.1f"|format(effort_rate) }}%
+    </div>
+    <div class="effort-bar-wrap">
+      <div class="effort-bar-bg">
+        <div class="effort-bar-fill" style="width:{{ [effort_rate, 100]|min }}%;background:{% if effort_rate > 80 %}var(--danger){% elif effort_rate > 50 %}var(--warn){% else %}var(--accent2){% endif %}"></div>
+      </div>
+    </div>
+    <div class="kpi-icon">📊</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="charts-grid">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Últimos 6 Meses</div>
+      <span style="font-size:.75rem;color:var(--muted);">{{ currency_symbol }}</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="barChart"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Despesas por Categoria</div>
+    </div>
+    <div class="chart-wrap" style="height:240px;">
+      {% if cat_data.labels %}
+      <canvas id="doughnutChart"></canvas>
+      {% else %}
+      <div class="empty-state" style="padding:40px 0">
+        <i class="fa fa-chart-pie"></i>
+        <p>Sem despesas registradas</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Bottom grid -->
+<div class="grid-2">
+  <!-- Recent transactions -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="fa fa-clock" style="color:var(--accent)"></i> Recentes</div>
+      <a href="{{ url_for('transaction_list') }}" class="btn btn-ghost btn-xs">Ver todas</a>
+    </div>
+    {% if recent %}
+    <div class="table-wrapper">
+      <table class="recent-table">
+        <thead>
+          <tr>
+            <th>Descrição</th>
+            <th>Categoria</th>
+            <th>Data</th>
+            <th>Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in recent %}
+          <tr>
+            <td>{{ t.description }}</td>
+            <td><span class="badge badge-{{ t.type }}">{{ t.category }}</span></td>
+            <td style="color:var(--muted);font-size:.8rem;">{{ t.date }}</td>
+            <td class="amount-{{ t.type }}">
+              {% if t.type == 'income' %}+{% else %}-{% endif %}
+              {{ currency_symbol }} {{ "%.2f"|format(t.display_amount) }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="fa fa-receipt"></i>
+      <p>Nenhuma transação ainda.<br>
+        <a href="{{ url_for('transaction_list') }}" style="color:var(--accent);text-decoration:none;">Adicionar agora</a>
+      </p>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Tips + Report -->
+  <div style="display:flex;flex-direction:column;gap:20px;">
+    <!-- Saving tips -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="fa fa-lightbulb" style="color:var(--accent)"></i> Dicas de Economia</div>
+      </div>
+      {% if saving_tips %}
+      <div class="tip-list">
+        {% for tip in saving_tips %}
+        <div class="tip-item"><i class="fa fa-check-circle"></i> {{ tip }}</div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state" style="padding:24px 0">
+        <p>Adicione despesas para receber dicas personalizadas.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Report summary -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="fa fa-chart-line" style="color:var(--accent)"></i> Resumo Financeiro</div>
+      </div>
+      {% for line in report_summary.lines %}
+      <div style="font-size:.85rem;color:var(--muted);padding:3px 0;border-bottom:1px solid rgba(37,41,50,.4);">{{ line }}</div>
+      {% endfor %}
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="document.getElementById('reportModal').classList.add('open')" class="btn btn-ghost btn-sm">
+          <i class="fa fa-envelope"></i> Enviar por email
+        </button>
+        <a href="{{ url_for('view_complete_report', currency=selected_currency) }}" class="btn btn-ghost btn-sm">
+          <i class="fa fa-eye"></i> Ver completo
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Mercados (API call) -->
+<div style="margin-top:20px;" class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="fa fa-globe" style="color:var(--accent)"></i> Mercados de Ações</div>
+    <span id="marketStatus" style="font-size:.75rem;color:var(--muted);">Carregando...</span>
+  </div>
+  <div class="market-grid" id="marketGrid">
+    <div class="market-card"><div class="market-index">IBOV</div><div class="market-val">—</div></div>
+    <div class="market-card"><div class="market-index">S&P 500</div><div class="market-val">—</div></div>
+    <div class="market-card"><div class="market-index">Euro Stoxx 50</div><div class="market-val">—</div></div>
+  </div>
+</div>
+
+<!-- Report Email Modal -->
+<div class="modal-backdrop" id="reportModal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal">
+    <div class="modal-title">📧 Enviar Relatório por Email</div>
+    <form method="POST" action="{{ url_for('send_complete_report') }}">
+      {{ report_form.hidden_tag() }}
+      <input type="hidden" name="currency" value="{{ selected_currency }}">
+      <div class="form-group">
+        <label class="form-label">Email de destino</label>
+        {{ report_form.email(class="form-control", placeholder="seu@email.com") }}
+        {% for e in report_form.email.errors %}<div class="form-error">{{ e }}</div>{% endfor %}
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+        <button type="button" onclick="document.getElementById('reportModal').classList.remove('open')" class="btn btn-ghost">Cancelar</button>
+        <button type="submit" class="btn btn-primary"><i class="fa fa-paper-plane"></i> Enviar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const monthly = {{ monthly | tojson }};
+const catData = {{ cat_data | tojson }};
+const currency = '{{ currency_symbol }}';
+
+// Bar chart
+if (monthly.labels && monthly.labels.length > 0) {
+  const barCtx = document.getElementById('barChart').getContext('2d');
+  new Chart(barCtx, {
+    type: 'bar',
+    data: {
+      labels: monthly.labels,
+      datasets: [
+        {
+          label: 'Entradas',
+          data: monthly.income,
+          backgroundColor: 'rgba(64,244,184,.7)',
+          borderRadius: 6,
+          borderSkipped: false,
+        },
+        {
+          label: 'Saídas',
+          data: monthly.expense,
+          backgroundColor: 'rgba(244,64,64,.65)',
+          borderRadius: 6,
+          borderSkipped: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: {
+        duration: 1000,
+        easing: 'easeOutQuart'
+      },
+      plugins: {
+        legend: { labels: { color: '#6b7280', font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${currency} ${ctx.parsed.y.toFixed(2)}`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280' } },
+        y: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', callback: v => `${currency} ${v}` } }
+      }
+    }
+  });
+}
+
+// Doughnut chart
+if (catData.labels && catData.labels.length > 0) {
+  const dCtx = document.getElementById('doughnutChart').getContext('2d');
+  const palette = ['#e8f440','#40f4b8','#f44040','#f4a040','#a040f4','#40a0f4','#f440a0','#80f440','#f48040'];
+  new Chart(dCtx, {
+    type: 'doughnut',
+    data: {
+      labels: catData.labels,
+      datasets: [{
+        data: catData.values,
+        backgroundColor: palette.slice(0, catData.labels.length),
+        borderWidth: 2,
+        borderColor: '#161922',
+        hoverOffset: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '68%',
+      animation: {
+        animateRotate: true,
+        duration: 1200,
+        easing: 'easeOutQuart'
+      },
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: '#6b7280', font: { size: 11 }, padding: 12, boxWidth: 12 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${currency} ${ctx.parsed.toFixed(2)}`
+          }
+        }
+      }
+    }
+  });
+}
+
+// Markets
+fetch('/api/stock-markets?currency={{ selected_currency }}')
+  .then(r => r.json())
+  .then(data => {
+    const grid = document.getElementById('marketGrid');
+    const status = document.getElementById('marketStatus');
+    const entries = [
+      { key: 'brazil', label: data.brazil?.index || 'IBOV' },
+      { key: 'usa',    label: data.usa?.index    || 'S&P 500' },
+      { key: 'europe', label: data.europe?.index || 'Euro Stoxx 50' },
+    ];
+    grid.innerHTML = entries.map((e, i) => {
+      const d = data[e.key];
+      const chg = d?.change ?? 0;
+      const val = d?.value ?? 0;
+      return `<div class="market-card" style="animation: fadeInUp 0.5s ease ${i * 100}ms forwards; opacity: 0;">
+        <div class="market-index">${e.label}</div>
+        <div class="market-val">${val.toLocaleString('pt-BR', {maximumFractionDigits:0})}</div>
+        <div class="market-chg ${chg>=0?'chg-up':'chg-down'}">${chg>=0?'▲':'▼'} ${Math.abs(chg).toFixed(2)}%</div>
+      </div>`;
+    }).join('');
+    status.textContent = 'Atualizado';
+    status.style.color = 'var(--accent2)';
+  })
+  .catch(() => {
+    document.getElementById('marketStatus').textContent = 'Indisponível';
+    document.getElementById('marketStatus').style.color = 'var(--danger)';
+  });
+</script>
+{% endblock %}
